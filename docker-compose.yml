@@ -1,0 +1,41 @@
+services:
+
+  user-service:
+    build:
+      context: ./user-service
+    container_name: notification-user-service
+    restart: unless-stopped
+    environment:
+      PORT: 3000
+      REDIS_URL: redis://host.docker.internal:6379
+    ports:
+      - "3000:3000"
+
+  notification-service:
+    build:
+      context: ./notification-service
+    container_name: notification-api
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://host.docker.internal:6379
+      POSTGRES_HOST: host.docker.internal
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: notification_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "8000:8000"
+
+  notification-worker:
+    build:
+      context: ./notification-service
+    container_name: notification-worker
+    restart: unless-stopped
+    command: python -m app.worker
+    environment:
+      REDIS_URL: redis://host.docker.internal:6379
+      POSTGRES_HOST: host.docker.internal
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: notification_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
