@@ -1,12 +1,62 @@
 from fastapi import FastAPI, HTTPException, Query
-from .database import get_connection
+from fastapi.responses import HTMLResponse
+
+from .database import ensure_schema, get_connection
+from .demo_page import DEMO_PAGE
 from .redis_client import redis_client
+from .worker import drain_once
 
 
 app = FastAPI(
     title="Notification Service",
     version="1.0.0"
 )
+
+
+def prepare_database():
+    try:
+        ensure_schema()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "PostgreSQL is not reachable. Set DATABASE_URL "
+                f"(or the POSTGRES_* variables). Error: {exc}"
+            )
+        )
+
+
+def drain_quietly():
+    """Process waiting events before answering; never fail the request."""
+    try:
+        drain_once()
+    except Exception as exc:
+        print(f"Draining the stream failed: {exc}")
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def demo_page():
+    return DEMO_PAGE
+
+
+@app.post("/process")
+def process_events():
+    """Consume waiting USER_SIGNED_UP events from the Redis stream.
+
+    On Vercel there is no nonstop worker, so the User Service calls this
+    right after it publishes an event.
+    """
+    prepare_database()
+
+    try:
+        result = drain_once()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Could not read the Redis stream: {exc}"
+        )
+
+    return {"status": "ok", **result}
 
 
 @app.get("/health")
@@ -62,6 +112,9 @@ def get_notifications(
                 status_code=400,
                 detail="Invalid status. Use SENT, PENDING, or FAILED."
             )
+
+    prepare_database()
+    drain_quietly()
 
     conn = get_connection()
     cursor = conn.cursor()
@@ -133,6 +186,9 @@ def get_notifications(
 
 @app.get("/notifications/{user_id}")
 def get_user_notifications(user_id: str):
+    prepare_database()
+    drain_quietly()
+
     conn = get_connection()
     cursor = conn.cursor()
 

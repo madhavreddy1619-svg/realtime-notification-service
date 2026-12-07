@@ -454,3 +454,27 @@ Potential extensions include:
 ## License
 
 This project is intended as a portfolio project demonstrating backend engineering, distributed systems, asynchronous processing, and API development.
+## Deploy on Vercel (free)
+
+Both services deploy as one Vercel project using [Vercel Services](https://vercel.com/docs/services) (`vercel.json`):
+
+| Path | Service |
+|---|---|
+| `/users/*` | Node.js User Service |
+| everything else (`/`, `/notifications`, `/health`, `/docs`) | FastAPI Notification Service, with a small demo page at `/` |
+
+**No nonstop worker on Vercel.** Serverless functions stop after each request, so instead of a worker blocking on `XREADGROUP`, the User Service calls the Notification Service's `POST /process` (over a private service binding) right after it publishes an event. `/process` drains the stream with the same consumer group, retries, idempotency and `XACK` as the worker, then returns. Reading `/notifications` also drains anything left over. The long-running worker (`python -m app.worker`) is unchanged for docker-compose.
+
+### Steps
+
+1. Import this repo at vercel.com/new and click **Deploy**.
+2. In the project, open **Storage** and add:
+   - **Neon** (Postgres) → sets `DATABASE_URL`. Tables are created automatically.
+   - **Upstash for Redis** (or another Redis) → sets `REDIS_URL` / `KV_URL`.
+3. Redeploy, then open the site and sign up a test user.
+
+| Variable | Required on Vercel | Default |
+|---|---|---|
+| `DATABASE_URL` (or `POSTGRES_URL`) | Yes | falls back to `POSTGRES_HOST` / `POSTGRES_*` |
+| `REDIS_URL` (or `KV_URL`) | Yes | `redis://localhost:6379` |
+| `NOTIFICATION_SERVICE_URL` | No, set by the service binding | unset: events wait for the worker or the next `/notifications` read |
