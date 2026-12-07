@@ -1,0 +1,26 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "user_service": {
+      "root": "user-service/",
+      "framework": "express",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "notification_service",
+          "format": "url",
+          "env": "NOTIFICATION_SERVICE_URL"
+        }
+      ]
+    },
+    "notification_service": {
+      "root": "notification-service/",
+      "framework": "fastapi",
+      "entrypoint": "app.main:app"
+    }
+  },
+  "rewrites": [
+    { "source": "/users/(.*)", "destination": { "service": "user_service" } },
+    { "source": "/(.*)", "destination": { "service": "notification_service" } }
+  ]
+}
